@@ -3354,40 +3354,31 @@ class TestWrapStrategy:
         assert "$ARGUMENTS" not in written
         assert "{{args}}" in written
 
-    def test_extension_command_resolves_dot_separated_template(self, project_dir):
-        """Extension command names like speckit.git.feature look up git.feature.md, not git-feature.md.
+    def test_extension_command_resolves_via_extension_directory(self, project_dir):
+        """Extension commands (e.g. speckit.git.feature) resolve from the extension directory.
 
-        Covers both _register_skills (via _substitute_core_template with raw_short_name)
-        and register_commands (via short_name stripped of speckit. prefix).
+        Both _register_skills and register_commands pass the full cmd_name to
+        _substitute_core_template, which tries the full name first via PresetResolver
+        and finds speckit.git.feature.md in the extension commands directory.
         """
         from specify_cli.presets import _substitute_core_template
         from specify_cli.agents import CommandRegistrar
 
-        core_dir = project_dir / ".specify" / "templates" / "commands"
-        core_dir.mkdir(parents=True, exist_ok=True)
-        # Template uses dot-separated name — must NOT be named git-feature.md
-        (core_dir / "git.feature.md").write_text(
-            "---\ndescription: core git feature\n---\n\n# Git Feature Core\n"
+        # Place the template where a real extension would install it
+        ext_cmd_dir = project_dir / ".specify" / "extensions" / "git" / "commands"
+        ext_cmd_dir.mkdir(parents=True, exist_ok=True)
+        (ext_cmd_dir / "speckit.git.feature.md").write_text(
+            "---\ndescription: git feature core\n---\n\n# Git Feature Core\n"
         )
-        # Ensure the hyphenated variant does NOT exist to prove we pick the right file
-        assert not (core_dir / "git-feature.md").exists()
+        # Ensure a hyphenated or dot-separated fallback does NOT exist
+        assert not (project_dir / ".specify" / "templates" / "commands" / "git.feature.md").exists()
+        assert not (project_dir / ".specify" / "templates" / "commands" / "git-feature.md").exists()
 
         registrar = CommandRegistrar()
         body = "## Wrapper\n\n{CORE_TEMPLATE}\n"
 
-        # Simulate register_commands: strips "speckit." only
-        short_name_commands = "speckit.git.feature"
-        if short_name_commands.startswith("speckit."):
-            short_name_commands = short_name_commands[len("speckit."):]
-        result_commands, _ = _substitute_core_template(body, short_name_commands, project_dir, registrar)
+        # Both call sites now pass the full cmd_name
+        result, _ = _substitute_core_template(body, "speckit.git.feature", project_dir, registrar)
 
-        # Simulate _register_skills: strips "speckit." then hyphenates for skill dirs,
-        # but passes raw_short_name (pre-hyphenation) to _substitute_core_template
-        raw_short_name = "speckit.git.feature"
-        if raw_short_name.startswith("speckit."):
-            raw_short_name = raw_short_name[len("speckit."):]
-        result_skills, _ = _substitute_core_template(body, raw_short_name, project_dir, registrar)
-
-        assert "# Git Feature Core" in result_commands, "register_commands path did not resolve extension template"
-        assert "# Git Feature Core" in result_skills, "_register_skills path did not resolve extension template"
-        assert result_commands == result_skills, "register_commands and _register_skills resolved differently"
+        assert "# Git Feature Core" in result
+        assert "{CORE_TEMPLATE}" not in result

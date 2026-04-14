@@ -51,8 +51,11 @@ def _substitute_core_template(
     if "{CORE_TEMPLATE}" not in body:
         return body, {}
 
-    core_file = project_root / ".specify" / "templates" / "commands" / f"{short_name}.md"
-    if not core_file.exists():
+    core_templates_dir = project_root / ".specify" / "templates" / "commands"
+    core_file = core_templates_dir / f"{short_name}.md" if core_templates_dir.exists() else None
+    if core_file and not core_file.exists():
+        core_file = None
+    if core_file is None:
         return body, {}
 
     core_frontmatter, core_body = registrar.parse_frontmatter(core_file.read_text(encoding="utf-8"))
@@ -792,7 +795,7 @@ class PresetManager:
             frontmatter, body = registrar.parse_frontmatter(content)
 
             if frontmatter.get("strategy") == "wrap":
-                body, core_frontmatter = _substitute_core_template(body, short_name, self.project_root, registrar)
+                body, core_frontmatter = _substitute_core_template(body, raw_short_name, self.project_root, registrar)
                 frontmatter = dict(frontmatter)
                 for key in ("scripts", "agent_scripts"):
                     if key not in frontmatter and key in core_frontmatter:

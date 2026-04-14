@@ -3043,6 +3043,7 @@ class TestBundledPresetLocator:
         assert result.exit_code == 1
         output = strip_ansi(result.output).lower()
         assert "bundled" in output, result.output
+        assert "reinstall" in output, result.output
 
 
 class TestWrapStrategy:
@@ -3139,7 +3140,7 @@ class TestWrapStrategy:
                 project_dir / "preset", project_dir
             )
         finally:
-            registrar.AGENT_CONFIGS = original
+            CommandRegistrar.AGENT_CONFIGS = original
 
         written = (agent_dir / "speckit.specify.md").read_text()
         assert "{CORE_TEMPLATE}" not in written
@@ -3295,7 +3296,7 @@ class TestWrapStrategy:
                 project_dir,
             )
         finally:
-            registrar.AGENT_CONFIGS = original
+            CommandRegistrar.AGENT_CONFIGS = original
 
         written = (agent_dir / "speckit.specify.md").read_text()
         assert "{CORE_TEMPLATE}" not in written
@@ -3343,7 +3344,7 @@ class TestWrapStrategy:
                 project_dir,
             )
         finally:
-            registrar.AGENT_CONFIGS = original
+            CommandRegistrar.AGENT_CONFIGS = original
 
         written = (toml_dir / "speckit.specify.toml").read_text()
         assert "{CORE_TEMPLATE}" not in written
@@ -3352,3 +3353,41 @@ class TestWrapStrategy:
         # args token must use TOML format, not the intermediate $ARGUMENTS
         assert "$ARGUMENTS" not in written
         assert "{{args}}" in written
+
+    def test_extension_command_resolves_dot_separated_template(self, project_dir):
+        """Extension command names like speckit.git.feature look up git.feature.md, not git-feature.md.
+
+        Covers both _register_skills (via _substitute_core_template with raw_short_name)
+        and register_commands (via short_name stripped of speckit. prefix).
+        """
+        from specify_cli.presets import _substitute_core_template
+        from specify_cli.agents import CommandRegistrar
+
+        core_dir = project_dir / ".specify" / "templates" / "commands"
+        core_dir.mkdir(parents=True, exist_ok=True)
+        # Template uses dot-separated name — must NOT be named git-feature.md
+        (core_dir / "git.feature.md").write_text(
+            "---\ndescription: core git feature\n---\n\n# Git Feature Core\n"
+        )
+        # Ensure the hyphenated variant does NOT exist to prove we pick the right file
+        assert not (core_dir / "git-feature.md").exists()
+
+        registrar = CommandRegistrar()
+        body = "## Wrapper\n\n{CORE_TEMPLATE}\n"
+
+        # Simulate register_commands: strips "speckit." only
+        short_name_commands = "speckit.git.feature"
+        if short_name_commands.startswith("speckit."):
+            short_name_commands = short_name_commands[len("speckit."):]
+        result_commands, _ = _substitute_core_template(body, short_name_commands, project_dir, registrar)
+
+        # Simulate _register_skills: strips "speckit." then hyphenates for skill dirs,
+        # but passes raw_short_name (pre-hyphenation) to _substitute_core_template
+        raw_short_name = "speckit.git.feature"
+        if raw_short_name.startswith("speckit."):
+            raw_short_name = raw_short_name[len("speckit."):]
+        result_skills, _ = _substitute_core_template(body, raw_short_name, project_dir, registrar)
+
+        assert "# Git Feature Core" in result_commands, "register_commands path did not resolve extension template"
+        assert "# Git Feature Core" in result_skills, "_register_skills path did not resolve extension template"
+        assert result_commands == result_skills, "register_commands and _register_skills resolved differently"

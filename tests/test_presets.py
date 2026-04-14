@@ -3140,7 +3140,8 @@ class TestWrapStrategy:
                 project_dir / "preset", project_dir
             )
         finally:
-            CommandRegistrar.AGENT_CONFIGS = original
+            CommandRegistrar.AGENT_CONFIGS.clear()
+            CommandRegistrar.AGENT_CONFIGS.update(original)
 
         written = (agent_dir / "speckit.specify.md").read_text()
         assert "{CORE_TEMPLATE}" not in written
@@ -3296,7 +3297,8 @@ class TestWrapStrategy:
                 project_dir,
             )
         finally:
-            CommandRegistrar.AGENT_CONFIGS = original
+            CommandRegistrar.AGENT_CONFIGS.clear()
+            CommandRegistrar.AGENT_CONFIGS.update(original)
 
         written = (agent_dir / "speckit.specify.md").read_text()
         assert "{CORE_TEMPLATE}" not in written
@@ -3344,7 +3346,8 @@ class TestWrapStrategy:
                 project_dir,
             )
         finally:
-            CommandRegistrar.AGENT_CONFIGS = original
+            CommandRegistrar.AGENT_CONFIGS.clear()
+            CommandRegistrar.AGENT_CONFIGS.update(original)
 
         written = (toml_dir / "speckit.specify.toml").read_text()
         assert "{CORE_TEMPLATE}" not in written
